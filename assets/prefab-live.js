@@ -216,11 +216,13 @@
         target.scrollIntoView({behavior: 'smooth', block: 'center'});
     };
 
-    const renderErrors = (root) => {
+    const renderErrors = (root, fields = null) => {
         const errors = errorState.get(root) || {};
+        const scopedFields = Array.isArray(fields) ? new Set(fields) : null;
 
         root.querySelectorAll(errorSelector).forEach(element => {
             const field = (element.getAttribute('pf:error') || '').trim();
+            if (scopedFields && !scopedFields.has(field)) return;
             const messages = field && Array.isArray(errors[field]) ? errors[field] : [];
             element.textContent = messages[0] || '';
             element.hidden = messages.length === 0;
@@ -229,7 +231,7 @@
 
         modelElements(root).forEach(element => {
             const field = modelDirective(element)?.path;
-            if (!field) return;
+            if (!field || (scopedFields && !scopedFields.has(field))) return;
             if (Array.isArray(errors[field]) && errors[field].length) {
                 element.setAttribute('aria-invalid', 'true');
             } else {
@@ -429,7 +431,7 @@
             }
             root.setAttribute('pf:snapshot', encodeSnapshot(data.snapshot));
             root.setAttribute('pf:checksum', data.checksum);
-            renderErrors(root);
+            renderErrors(root, options.preserveDom ? fields : null);
             root.dispatchEvent(new CustomEvent('prefab:live:updated', {bubbles: true, detail: data}));
         } catch (error) {
             if (error?.name === 'AbortError') return;
@@ -450,13 +452,16 @@
         const value = readValue(element);
         if (value === undefined) return;
 
-        const textValidation = element instanceof HTMLTextAreaElement
+        // Scalar input validation only changes this field's value/error state.
+        // Preserve the existing DOM for date/time controls too; replacing the
+        // whole component resets date pickers and unrelated dynamic form rows.
+        const fieldOnlyValidation = element instanceof HTMLTextAreaElement
             || (element instanceof HTMLInputElement
-                && !['checkbox','radio','file','hidden','date','datetime-local','time','month','week'].includes(element.type));
+                && !['checkbox','radio','file','hidden'].includes(element.type));
         request(root, {
             updates: collectUpdates(root),
             validate: [directive.path],
-            preserveDom: textValidation,
+            preserveDom: fieldOnlyValidation,
         });
     };
 
